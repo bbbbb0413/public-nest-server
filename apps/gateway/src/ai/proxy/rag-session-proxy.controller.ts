@@ -16,6 +16,7 @@ import { Request } from 'express';
 import { Session } from '@libs/shared-kernel';
 import { GatewayAuthGuard } from '../../auth/gateway-auth.guard';
 import { AiServicePyHttpService } from './ai-service-py-http.service';
+import { RenameSessionInDto } from './dto/rename-session-in.dto';
 import { SaveBookmarkInDto } from './dto/save-bookmark-in.dto';
 import { ToggleBookmarkInDto } from './dto/toggle-bookmark-in.dto';
 
@@ -63,6 +64,20 @@ export class RagSessionProxyController {
   ): Promise<unknown> {
     return this.aiServicePy.get({
       method: `rag/sessions/${sessionId}`,
+      params: { userId: req.session.uuid },
+    });
+  }
+
+  @Patch('sessions/:sessionId/title')
+  @ApiOperation({ summary: '대화 세션 제목 수정 — 본인 세션만 (ai-service-py 프록시)' })
+  async renameSession(
+    @Req() req: AuthenticatedRequest,
+    @Param('sessionId') sessionId: string,
+    @Body() dto: RenameSessionInDto,
+  ): Promise<unknown> {
+    return this.aiServicePy.patch({
+      method: `rag/sessions/${sessionId}/title`,
+      data: dto,
       params: { userId: req.session.uuid },
     });
   }
