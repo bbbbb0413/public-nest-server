@@ -201,4 +201,35 @@ describe('RagSessionProxyController', () => {
     const [call] = mockAiServicePy.get.mock.calls;
     expect(call[0].params).toEqual({ userId: SESSION_UUID });
   });
+
+  it('세션 제목을 변경(PATCH /ai/rag/sessions/:sessionId/title)할 때 userId와 함께 dto를 전달한다', async () => {
+    const payload = { title: '새로운 세션 제목' };
+    const mockUpdatedSession = { sessionId: 'sess-1', title: '새로운 세션 제목' };
+    mockAiServicePy.patch.mockResolvedValueOnce(mockUpdatedSession);
+
+    const res = await request(app.getHttpServer())
+      .patch('/ai/rag/sessions/sess-1/title')
+      .send(payload);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(mockUpdatedSession);
+    expect(mockAiServicePy.patch).toHaveBeenCalledWith({
+      method: 'rag/sessions/sess-1/title',
+      data: payload,
+      params: { userId: SESSION_UUID },
+    });
+  });
+
+  it('세션 제목 변경 시 클라이언트가 보낸 userId 쿼리는 무시하고 세션의 uuid만 사용한다', async () => {
+    const payload = { title: '새로운 세션 제목' };
+    await request(app.getHttpServer())
+      .patch('/ai/rag/sessions/sess-1/title?userId=침입자')
+      .send(payload);
+
+    expect(mockAiServicePy.patch).toHaveBeenCalledWith({
+      method: 'rag/sessions/sess-1/title',
+      data: payload,
+      params: { userId: SESSION_UUID },
+    });
+  });
 });
