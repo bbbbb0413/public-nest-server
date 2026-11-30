@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, NotFoundException } from '@nestjs/common';
 import request from 'supertest';
 import { RagSessionProxyController } from './rag-session-proxy.controller';
 import { AiServicePyHttpService } from './ai-service-py-http.service';
@@ -231,5 +231,25 @@ describe('RagSessionProxyController', () => {
       data: payload,
       params: { userId: SESSION_UUID },
     });
+  });
+
+  it('세션 제목 변경 시 ai-service-py에서 세션을 찾지 못하면(NotFoundException) 404 에러를 반환한다', async () => {
+    mockAiServicePy.patch.mockRejectedValueOnce(new NotFoundException('대화 세션을 찾을 수 없습니다.'));
+
+    const res = await request(app.getHttpServer())
+      .patch('/ai/rag/sessions/other-sess/title')
+      .send({ title: '타인의 세션 제목 변경 시도' });
+
+    expect(res.status).toBe(404);
+  });
+
+  it('세션 제목 변경 시 ai-service-py에서 일반 예외가 발생하면 에러를 전파한다', async () => {
+    mockAiServicePy.patch.mockRejectedValueOnce(new Error('ai-service-py failure'));
+
+    const res = await request(app.getHttpServer())
+      .patch('/ai/rag/sessions/sess-1/title')
+      .send({ title: '새로운 세션 제목' });
+
+    expect(res.status).toBe(500);
   });
 });
