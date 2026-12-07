@@ -8,13 +8,23 @@ export interface StreamEvent {
   data: unknown;
 }
 
+export interface StreamReader {
+  readNext(jobId: string, afterId: string): Promise<StreamEvent[]>;
+  close(): void;
+}
+
 const BLOCK_MS = 10_000;
 
 @Injectable()
 export class RedisStreamsRelayService implements OnModuleDestroy {
   private readonly redis: Redis = RedisFactory.createRedisClient();
+  private readonly activeReaders = new Set<Redis>();
 
   onModuleDestroy(): void {
+    for (const readerClient of this.activeReaders) {
+      readerClient.disconnect();
+    }
+    this.activeReaders.clear();
     this.redis.disconnect();
   }
 
@@ -22,8 +32,39 @@ export class RedisStreamsRelayService implements OnModuleDestroy {
     return `ai:job:${jobId}:events`;
   }
 
-  async readNext(jobId: string, afterId: string): Promise<StreamEvent[]> {
-    const result = await this.redis.xread(
+  createReader(): StreamReader {
+    const client = this.redis.duplicate();
+    this.activeReaders.add(client);
+    let closed = false;
+
+    return {
+      readNext: (jobId: string, afterId: string): Promise<StreamEvent[]> => {
+        if (closed) {
+          return Promise.resolve([]);
+        }
+        return this.readWithClient(client, jobId, afterId);
+      },
+      close: (): void => {
+        if (closed) {
+          return;
+        }
+        closed = true;
+        this.activeReaders.delete(client);
+        client.disconnect();
+      },
+    };
+  }
+
+  readNext(jobId: string, afterId: string): Promise<StreamEvent[]> {
+    return this.readWithClient(this.redis, jobId, afterId);
+  }
+
+  private async readWithClient(
+    client: Redis,
+    jobId: string,
+    afterId: string,
+  ): Promise<StreamEvent[]> {
+    const result = await client.xread(
       'BLOCK',
       BLOCK_MS,
       'STREAMS',
@@ -41,7 +82,10 @@ export class RedisStreamsRelayService implements OnModuleDestroy {
       return {
         id,
         type: record.type ?? 'token',
-        data: record.data === undefined ? undefined : this.tryParseJson(record.data),
+        data:
+          record.data === undefined
+            ? undefined
+            : this.tryParseJson(record.data),
       };
     });
   }
